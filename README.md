@@ -84,6 +84,7 @@ git clone https://github.com/IwonGunawan/ai-youtube-short-video.git
 cd ai-youtube-short-video
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
+pip install -r requirements-dev.txt   # optional: tests + ASR benchmark
 ```
 
 Download the YuNet face detection model:
@@ -107,9 +108,16 @@ GEMINI_MODEL=gemini-3.6-flash
 OPENAI_API_KEY=your_key
 OPENAI_MODEL=gpt-4o-mini
 
-LOCAL_WHISPER_MODEL=base      # tiny | base | small | medium | large-v3
-LOCAL_WHISPER_DEVICE=auto     # auto | cpu | cuda
+WHISPER_MODEL=auto            # auto | tiny | base | small | medium | large-v3
+WHISPER_DEVICE=auto           # auto | cpu | cuda
+WHISPER_COMPUTE_TYPE=auto     # auto | float16 | int8 | int8_float16
+# LOCAL_WHISPER_MODEL / LOCAL_WHISPER_DEVICE still work as aliases.
+# FONT_PATH=/path/to/font.ttf # optional caption font override
 ```
+
+Whisper `auto` picks the model from detected VRAM (no GPU → `small` on CPU).
+Caption rendering uses the bundled OFL font in `fonts/` first, then
+`FONT_PATH`, then OS fonts — no font installation needed.
 
 Only selected provider needs valid key.
 
@@ -129,7 +137,6 @@ python main.py <youtube_url_or_file> [options]
 | `--ratio`      | 9:16    | Any W:H ratio                     |
 | `--resolution` | 720     | 360, 480, 720, 1080               |
 | `--language`   | auto    | ISO 639-1 code (en, zh, id, etc.) |
-| `--no-hook`    | off     | Flag                              |
 | `--no-subtitles` | off  | Flag, disable burned captions     |
 | `--face-tracking` | largest | largest, best, average, closest, speaker |
 | `--diarize-speakers` | auto | Any integer; force speaker count for `speaker` |
@@ -170,7 +177,7 @@ python server.py    # starts on http://127.0.0.1:5000
 | Endpoint        | Method | Body                                                                                                          |
 | --------------- | ------ | ------------------------------------------------------------------------------------------------------------- |
 | `/api/health`   | GET    | -                                                                                                             |
-| `/api/generate` | POST   | `{"target": "...", "n": 3, "ratio": "9:16", "resolution": 720, "language": "", "hook": true, "subtitles": true, "face_tracking": "largest", "diarize_speakers": null, "force": false}` |
+| `/api/generate` | POST   | `{"target": "...", "n": 3, "ratio": "9:16", "resolution": 720, "language": "", "subtitles": true, "face_tracking": "largest", "diarize_speakers": null, "force": false}` |
 
 ```json
 {
@@ -222,8 +229,13 @@ Open http://localhost:8000/web.html
 .
 ├── main.py                  # CLI entry point
 ├── server.py                # FastAPI server + REST API
+├── fonts/                   # bundled OFL caption font (Montserrat Bold)
+├── scripts/
+│   └── bench_asr.py         # Whisper WER/RTF/VRAM benchmark
+├── tests/                   # pytest unit tests
 ├── src/
 │   ├── __init__.py
+│   ├── config.py            # central .env config (Whisper etc.)
 │   ├── downloader.py        # yt-dlp wrapper
 │   ├── transcriber.py       # faster-whisper wrapper
 │   ├── analyzer.py          # LLM highlight detection (OpenAI/Gemini/MuAPI)

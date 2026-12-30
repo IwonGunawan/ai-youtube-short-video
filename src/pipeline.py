@@ -6,13 +6,26 @@ import re
 from pathlib import Path
 
 from .downloader import download, is_youtube_url
-from .transcriber import transcribe
-from .analyzer import detect_highlights
+from .transcriber import transcribe, resolve_device, resolve_model
+from .analyzer import (
+    HIGHLIGHT_MAX_SEC,
+    HIGHLIGHT_MIN_SEC,
+    detect_highlights,
+    llm_model_name,
+    llm_provider_name,
+)
+from .config import PROMPT_VERSION
 from .face_detect import detect_face_centers, detect_all_faces, speaker_keyframes
 from .diarization import diarize
 from .renderer import render_clip
 from .subtitles import build_srt
-from .cache import load_segments, save_segments, load_highlights, save_highlights
+from .cache import (
+    load_segments,
+    save_segments,
+    load_highlights,
+    save_highlights,
+    segments_cache_key,
+)
 
 
 def _sanitize_filename(name: str) -> str:
@@ -27,7 +40,6 @@ def run_pipeline(
     ratio: str = "9:16",
     resolution: int = 720,
     language: str | None = None,
-    hook: bool = True,
     output_dir: Path | None = None,
     force: bool = False,
     subtitles: bool = True,
@@ -45,24 +57,39 @@ def run_pipeline(
         if not video_path.exists():
             raise FileNotFoundError(f"Video not found: {target}")
 
+    whisper_model = resolve_model(None, resolve_device(None))
+    seg_key = segments_cache_key(video_path, whisper_model, language)
+
     print(f"[2/4] Transcribing (whisper)...")
-    cached_segments = None if force else load_segments(video_path, output_dir)
+    cached_segments = None if force else load_segments(
+        video_path, output_dir, model=whisper_model, language=language
+    )
     if cached_segments is not None:
         segments = cached_segments
         print(f"  -> {len(segments)} segments (cached)")
     else:
-        segments = transcribe(video_path, language=language)
-        save_segments(video_path, output_dir, segments)
+        segments = transcribe(video_path, model_size=whisper_model, language=language)
+        save_segments(video_path, output_dir, segments, model=whisper_model, language=language)
         print(f"  -> {len(segments)} segments")
 
+    hl_kwargs = dict(
+        segments_key=seg_key,
+        provider=llm_provider_name(),
+        model=llm_model_name(),
+        prompt_version=PROMPT_VERSION,
+        min_sec=HIGHLIGHT_MIN_SEC,
+        max_sec=HIGHLIGHT_MAX_SEC,
+    )
     print(f"[3/4] Analyzing highlights (LLM)...")
-    cached_highlights = None if force else load_highlights(video_path, output_dir, max_clips=n)
+    cached_highlights = None if force else load_highlights(
+        video_path, output_dir, max_clips=n, **hl_kwargs
+    )
     if cached_highlights is not None:
         highlights = cached_highlights
         print(f"  -> {len(highlights)} highlights found (cached)")
     else:
         highlights = detect_highlights(segments, max_clips=n)
-        save_highlights(video_path, output_dir, highlights, max_clips=n)
+        save_highlights(video_path, output_dir, highlights, max_clips=n, **hl_kwargs)
         print(f"  -> {len(highlights)} highlights found")
 
     if not highlights:

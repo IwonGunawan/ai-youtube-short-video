@@ -10,7 +10,13 @@ from dataclasses import dataclass
 import requests
 from dotenv import load_dotenv
 
+from .config import PROMPT_VERSION  # noqa: F401  (re-exported for cache keys, P0-6)
+
 load_dotenv()
+
+# Current prompt enforces 20-40s clips; P2-2 replaces this with boundary rules.
+HIGHLIGHT_MIN_SEC = 20
+HIGHLIGHT_MAX_SEC = 40
 
 HIGHLIGHT_PROMPT = """\
 You are a viral content analyst. Given a video transcript with timestamps, identify the most viral-worthy highlight clips.
@@ -106,10 +112,26 @@ def _call_openai(prompt: str) -> str:
     return resp.choices[0].message.content or ""
 
 
+def llm_provider_name() -> str:
+    return os.getenv("LLM_PROVIDER", "openai").lower()
+
+
+def llm_model_name(provider: str | None = None) -> str:
+    """Model id that would be used for `provider` (for cache keys / logging)."""
+    provider = (provider or llm_provider_name()).lower()
+    if provider == "gemini":
+        # [VERIFY] free-tier model IDs/quotas live in Google AI Studio, not
+        # public docs; default matches .env.example (ROADMAP P0-5).
+        return os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
+    if provider == "muapi":
+        return "gpt-4o-mini"
+    return os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+
+
 def _call_gemini(prompt: str) -> str:
     from google import genai
     client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
-    model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    model_name = llm_model_name("gemini")
     chat = client.chats.create(model=model_name)
     resp = chat.send_message(prompt)
     return resp.text or ""
@@ -155,17 +177,16 @@ def detect_highlights(segments: list, max_clips: int = 3) -> list[Highlight]:
             start = float(item["start"])
             end = float(item["end"])
             
-            # Enforce 20-40 seconds rule
+            # Enforce min/max seconds rule (HIGHLIGHT_MIN_SEC..HIGHLIGHT_MAX_SEC)
             duration = end - start
-            if duration < 20:
+            if duration < HIGHLIGHT_MIN_SEC:
                 # Extend to 30 seconds, shifting start slightly if needed
                 new_start = max(0, start - 5)
                 new_end = new_start + 30
                 start = new_start
                 end = new_end
-            elif duration > 40:
-                # Trim to 40 seconds
-                end = start + 40
+            elif duration > HIGHLIGHT_MAX_SEC:
+                end = start + HIGHLIGHT_MAX_SEC
             
             # Ensure end is within reasonable bounds of the segment
             # If the adjustment pushed end past the original segment end + buffer, 

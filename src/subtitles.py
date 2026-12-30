@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 from pathlib import Path
 
@@ -17,13 +18,40 @@ BOX_PADDING = 10
 BOX_BG = (0, 0, 0, 140)
 TEXT_FILL = (255, 255, 255, 255)
 
+_FONT_DIR = Path(__file__).resolve().parent.parent / "fonts"
+
+# OS fallbacks searched after the bundled font and $FONT_PATH (ROADMAP P0-4).
+# Windows paths are listed unconditionally; Path.exists() is False elsewhere.
 _FONT_CANDIDATES = [
+    r"C:\Windows\Fonts\arialbd.ttf",
+    r"C:\Windows\Fonts\segoeui.ttf",
+    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
     "/System/Library/Fonts/Supplemental/Arial.ttf",
     "/Library/Fonts/Arial Unicode.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
 ]
+
+
+def _bundled_font_candidates() -> list[Path]:
+    """Fonts shipped in fonts/ (OFL), bold first."""
+    if not _FONT_DIR.is_dir():
+        return []
+    fonts = sorted(_FONT_DIR.glob("*.ttf")) + sorted(_FONT_DIR.glob("*.otf"))
+    return sorted(fonts, key=lambda p: ("bold" not in p.name.lower(), p.name.lower()))
+
+
+def font_search_order() -> list[Path]:
+    """Bundled fonts/ -> $FONT_PATH -> OS candidates (ROADMAP P0-4)."""
+    out: list[Path] = list(_bundled_font_candidates())
+    env_font = os.getenv("FONT_PATH", "").strip()
+    if env_font:
+        out.append(Path(env_font))
+    out.extend(Path(c) for c in _FONT_CANDIDATES)
+    return out
 
 _font_path = None
 
@@ -159,12 +187,15 @@ def _find_font() -> str:
     global _font_path
     if _font_path:
         return _font_path
-    for cand in _FONT_CANDIDATES:
-        if Path(cand).exists():
-            _font_path = cand
-            return cand
-    raise RuntimeError("No usable TTF font found for caption rendering. Install fontconfig fonts or set one in "
-                       "src/subtitles.py _FONT_CANDIDATES.")
+    for cand in font_search_order():
+        if cand.exists():
+            _font_path = str(cand)
+            return _font_path
+    raise RuntimeError(
+        "No usable TTF font found for caption rendering. "
+        "A bundled font should exist in fonts/; otherwise set FONT_PATH "
+        "to a .ttf file."
+    )
 
 
 def _ts(seconds: float) -> str:

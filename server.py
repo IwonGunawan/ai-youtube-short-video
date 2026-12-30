@@ -29,7 +29,6 @@ class GenerateRequest(BaseModel):
     ratio: str = "9:16"
     resolution: int = 720
     language: str = ""   # empty = auto-detect
-    hook: bool = True
     subtitles: bool = True
     face_tracking: str = "largest"   # largest | best | average | closest | speaker
     diarize_speakers: int | None = None
@@ -63,8 +62,6 @@ def generate(req: GenerateRequest):
     ]
     if req.language.strip():
         cmd += ["--language", req.language.strip()]
-    if not req.hook:
-        cmd.append("--no-hook")
     if not req.subtitles:
         cmd.append("--no-subtitles")
     if req.face_tracking in ("largest", "best", "average", "closest", "speaker"):

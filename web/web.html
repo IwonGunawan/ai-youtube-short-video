@@ -136,11 +136,6 @@
     </div>
 
     <div class="field checkbox-row">
-      <input type="checkbox" id="hook" checked>
-      <label for="hook">Add AI-generated hook (unchecking sets --no-hook)</label>
-    </div>
-
-    <div class="field checkbox-row">
       <input type="checkbox" id="subtitles" checked>
       <label for="subtitles">Burn speech captions (unchecking sets --no-subtitles)</label>
     </div>
@@ -177,7 +172,6 @@
   var ratioEl = document.getElementById('ratio');
   var resolutionEl = document.getElementById('resolution');
   var languageEl = document.getElementById('language');
-  var hookEl = document.getElementById('hook');
   var subtitlesEl = document.getElementById('subtitles');
   var faceTrackingEl = document.getElementById('faceTracking');
   var diarizeSpeakersEl = document.getElementById('diarizeSpeakers');
@@ -196,7 +190,6 @@
     parts.push('--ratio ' + (ratioEl.value || '9:16'));
     parts.push('--resolution ' + resolutionEl.value);
     if (languageEl.value.trim()) parts.push('--language ' + languageEl.value.trim());
-    if (!hookEl.checked) parts.push('--no-hook');
     if (!subtitlesEl.checked) parts.push('--no-subtitles');
     parts.push('--face-tracking ' + faceTrackingEl.value);
     var ds = diarizeSpeakersEl.value.trim();
@@ -208,7 +201,7 @@
     var list = targets();
     preview.textContent = buildCommand(list.length ? list[0] : '<video>');
   }
-  [nEl, ratioEl, resolutionEl, languageEl, hookEl, subtitlesEl, faceTrackingEl, diarizeSpeakersEl, urlsEl].forEach(function (el) {
+  [nEl, ratioEl, resolutionEl, languageEl, subtitlesEl, faceTrackingEl, diarizeSpeakersEl, urlsEl].forEach(function (el) {
     el.addEventListener('input', updatePreview);
   });
   updatePreview();
@@ -263,7 +256,6 @@
         ratio: ratioEl.value || '9:16',
         resolution: resolutionEl.value,
         language: languageEl.value.trim(),
-        hook: hookEl.checked,
         subtitles: subtitlesEl.checked,
         face_tracking: faceTrackingEl.value,
         diarize_speakers: diarizeSpeakersEl.value.trim() ? Number(diarizeSpeakersEl.value) : null
